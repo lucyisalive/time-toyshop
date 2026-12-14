@@ -12,12 +12,12 @@
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="icon" type="image/png" href="assets/app-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=1401">
+  <link rel="stylesheet" href="style.css?v=1402">
   <script src="cloud-config.js" defer></script>
   <script src="judge.js" defer></script>
-  <script src="engine.js?v=1401" defer></script>
-  <script src="cloud.js?v=1401" defer></script>
-  <script src="app.js?v=1401" defer></script>
+  <script src="engine.js?v=1402" defer></script>
+  <script src="cloud.js?v=1402" defer></script>
+  <script src="app.js?v=1402" defer></script>
 </head>
 <body>
   <section id="cloud-gate" class="cloud-gate" aria-labelledby="family-title">
@@ -122,8 +122,8 @@
         </form>
         <div id="answer-feedback" class="answer-feedback" role="status" aria-live="polite" hidden></div>
         <div id="parent-retry-area" class="parent-retry-area" hidden>
-          <p>家长讲过后，可以陪孩子重新试一次。</p>
-          <button id="parent-retry" class="paper-button primary" type="button">家长已讲过，重新试一次</button>
+          <p>家长讲解或在旁陪同，都可以让孩子重新试一次。</p>
+          <button id="parent-retry" class="paper-button primary" type="button">家长在场，重新试一次</button>
         </div>
         <button id="put-back" type="button" class="paper-button primary" hidden>放回架子上</button>
       </section>
@@ -132,7 +132,7 @@
 
   <dialog id="parent-confirm-dialog" class="parent-confirm-dialog" aria-labelledby="parent-confirm-title" aria-describedby="parent-confirm-note">
     <h2 id="parent-confirm-title">请家长确认</h2>
-    <p id="parent-confirm-note">这道题已经讲过，现在让孩子再独立试一次。玩具会继续等待修复，答对后才会上架。</p>
+    <p id="parent-confirm-note">家长已讲解，或准备陪孩子再试一次。开放重做后，仍需孩子答对，玩具才会上架。</p>
     <p id="parent-confirm-error" class="parent-confirm-error" role="alert" hidden></p>
     <div class="dialog-actions">
       <button id="parent-confirm-cancel" class="paper-button" type="button">暂不重试</button>
