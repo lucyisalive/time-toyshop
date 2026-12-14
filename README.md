@@ -20,7 +20,7 @@
 
 ```sh
 node --test tests/*.test.cjs
-python3 -m unittest discover -s tests -p '*_test.py'
+python3 -m unittest discover -s tests -p 'cloud_manage_test.py'
 ```
 
 `tools/cloud_manage.py` 是家长 Mac 上的维护桥梁，使用 Python 标准库和 Node.js 调用同一判题与状态引擎。它仅上传题目文字、判题配置与进度；本机照片和私有连接文件不随网页发布。

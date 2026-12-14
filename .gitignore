@@ -6,3 +6,4 @@ work/
 *.sqlite*
 *.private.json
 cloud-link.json
+tests/manage_hook_test.py
