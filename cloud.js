@@ -14,15 +14,116 @@
     const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('toyshop-v1:'+normalized));
     return 'toyshop-v1-'+Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
   }
+  function createRESTFirestore(config,{fetcher=globalThis.fetch,timeout=15000,maxAttempts=6}={}) {
+    if(typeof fetcher!=='function') throw new Error('这个浏览器暂时无法连接云存档，请用 Safari 重新打开。');
+    const project=String(config.projectId || ''),databaseId=String(config.databaseId || '(default)');
+    if(!/^[a-z0-9-]+$/.test(project) || !/^[a-zA-Z0-9()_-]+$/.test(databaseId)) throw new Error('小店的云端入口设置不正确。');
+    const documentRoot='projects/'+project+'/databases/'+databaseId+'/documents';
+    const endpoint='https://firestore.googleapis.com/v1/'+documentRoot;
+    const apiQuery=config.apiKey?'?key='+encodeURIComponent(config.apiKey):'';
+    const copy=value=>JSON.parse(JSON.stringify(value));
+    function encode(value) {
+      if(value===null) return {nullValue:null};
+      if(typeof value==='string') return {stringValue:value};
+      if(typeof value==='boolean') return {booleanValue:value};
+      if(typeof value==='number' && Number.isFinite(value)) return Number.isSafeInteger(value)?{integerValue:String(value)}:{doubleValue:value};
+      if(Array.isArray(value)) return {arrayValue:{values:value.map(encode)}};
+      if(value && typeof value==='object') {
+        const fields=Object.create(null);
+        for(const [key,item] of Object.entries(value)) if(item!==undefined) fields[key]=encode(item);
+        return {mapValue:{fields}};
+      }
+      throw new Error('云存档里有一项内容暂时无法保存，请让家长在 Mac 对话中检查。');
+    }
+    function decode(value) {
+      if(!value || typeof value!=='object') throw new Error('云存档暂时没有读完整，请稍后重试。');
+      if('nullValue' in value) return null;
+      if('stringValue' in value) return value.stringValue;
+      if('booleanValue' in value) return value.booleanValue;
+      if('integerValue' in value) {const n=Number(value.integerValue);if(Number.isSafeInteger(n))return n;}
+      if('doubleValue' in value && Number.isFinite(value.doubleValue)) return value.doubleValue;
+      if('timestampValue' in value) return value.timestampValue;
+      if('arrayValue' in value) return (value.arrayValue.values || []).map(decode);
+      if('mapValue' in value) {
+        const result=Object.create(null);
+        for(const [key,item] of Object.entries(value.mapValue.fields || {})) result[key]=decode(item);
+        return result;
+      }
+      throw new Error('云存档里有一项内容暂时无法读取，请让家长在 Mac 对话中检查。');
+    }
+    async function http(url,options={}) {
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),timeout);
+      try {
+        const response=await fetcher(url,{...options,cache:'no-store',signal:controller.signal});
+        let data;
+        try{data=await response.json();}catch(_){throw Object.assign(new Error('Firestore response is incomplete'),{code:'unavailable'});}
+        if(!response.ok) {
+          const status=data && data.error && data.error.status;
+          const error=Object.assign(new Error('Firestore request failed'),{httpStatus:response.status,restStatus:status,
+            code:status==='PERMISSION_DENIED'?'permission-denied':status==='NOT_FOUND'?'not-found':'unavailable'});
+          error.conflict=response.status===409 || response.status===412 || status==='ABORTED' || status==='FAILED_PRECONDITION';
+          throw error;
+        }
+        return data;
+      }catch(error){
+        if(error && error.name==='AbortError') throw Object.assign(new Error('Firestore request timed out'),{code:'deadline-exceeded'});
+        if(error && (error.code || error.httpStatus)) throw error;
+        throw Object.assign(new Error('Firestore network is unavailable'),{code:'unavailable'});
+      }finally{clearTimeout(timer);}
+    }
+    function ref(collection,id) {
+      if(typeof collection!=='string' || !collection || collection.includes('/') || typeof id!=='string' || !id || id.includes('/')) throw new Error('小店的云存档位置不正确。');
+      return {name:documentRoot+'/'+collection+'/'+id,url:endpoint+'/'+encodeURIComponent(collection)+'/'+encodeURIComponent(id)+apiQuery};
+    }
+    async function read(reference) {
+      try {
+        const raw=await http(reference.url);
+        if(typeof raw.updateTime!=='string' || !raw.updateTime) throw Object.assign(new Error('Firestore response is incomplete'),{code:'unavailable'});
+        const data=decode({mapValue:{fields:raw.fields || {}}});
+        return {exists:true,updateTime:raw.updateTime,data:()=>copy(data)};
+      }catch(error){if(error.code==='not-found')return {exists:false,data:()=>undefined};throw error;}
+    }
+    const precondition=snapshot=>snapshot.exists?{updateTime:snapshot.updateTime}:{exists:false};
+    return {
+      collection:name=>({doc:id=>ref(name,id)}),
+      async runTransaction(callback) {
+        for(let attempt=0;attempt<maxAttempts;attempt++) {
+          const reads=new Map(),writes=new Map();let hasWrite=false;
+          const result=await callback({
+            async get(reference){
+              if(hasWrite) throw new Error('请先读取小店记录，再保存修复。');
+              if(!reads.has(reference.name)) reads.set(reference.name,{reference,snapshot:await read(reference)});
+              return reads.get(reference.name).snapshot;
+            },
+            set(reference,value){
+              if(!reads.has(reference.name)) throw new Error('请先读取小店记录，再保存修复。');
+              hasWrite=true;writes.set(reference.name,{reference,value:copy(value)});
+            }
+          });
+          if(!writes.size) return result;
+          const mutations=[];
+          for(const [name,{reference,value}] of writes) mutations.push({update:{name:reference.name,fields:encode(value).mapValue.fields},currentDocument:precondition(reads.get(name).snapshot)});
+          // Verify every read, including the family root, so a concurrent edit
+          // cannot change the decision behind a write to another document.
+          for(const [name,{reference,snapshot}] of reads) if(!writes.has(name)) mutations.push({verify:reference.name,currentDocument:precondition(snapshot)});
+          try {
+            await http(endpoint+':commit'+apiQuery,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writes:mutations})});
+            return result;
+          }catch(error){
+            if(!error.conflict) throw error;
+            if(attempt===maxAttempts-1) throw new Error('小店正在同步另一台设备的变化，请稍后再试一次。');
+          }
+        }
+      }
+    };
+  }
   function db() {
     if(database) return database;
-    if(!globalThis.firebase) throw new Error('连接服务还没有准备好，请检查网络后重新打开小店。');
     const outer=globalThis.ToyCloudConfig || {};
     const config=outer.firebaseConfig || outer.firebase || outer;
     if(!config.projectId || !config.apiKey) throw new Error('小店的云端入口还没有准备好，请让家长在 Mac 对话中告诉我。');
-    const app=firebase.apps.find(item=>item.name==='toyshop') || firebase.initializeApp(config,'toyshop');
-    database=app.firestore();
-    database.settings({ignoreUndefinedProperties:true});
+    database=globalThis.ToyCloud.createRESTFirestore(config);
     return database;
   }
   function validRoot(snapshot) {
@@ -48,6 +149,7 @@
   function networkError(error) {
     if(error && error.message && !/^(Firebase|Firestore)/.test(error.message) && !error.code) return error;
     if(error && error.code==='permission-denied') return new Error('暂时无法连接这间小店，请让家长在 Mac 对话中告诉我。');
+    if(error && error.code==='deadline-exceeded') return new Error('这次连接等得有些久，请检查网络后重试。');
     return new Error('暂时没有连上云存档，请检查网络后重试。');
   }
   async function yearTransaction(connection,requestedYear,operation) {
@@ -148,5 +250,5 @@
     showGate();
     if(code){$('family-code').value=code;enter(code);}
   }
-  globalThis.ToyCloud={normalizeCode,familyId,connect,request,start,openConnection:()=>showGate(),hasConnection:()=>!!active};
+  globalThis.ToyCloud={normalizeCode,familyId,createRESTFirestore,connect,request,start,openConnection:()=>showGate(),hasConnection:()=>!!active};
 })();

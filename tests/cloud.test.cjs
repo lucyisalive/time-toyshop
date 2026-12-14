@@ -36,6 +36,7 @@ function fixture(){
   });
   for(const file of ['judge.js','engine.js','cloud.js'])vm.runInContext(fs.readFileSync(path.join(BASE,file),'utf8'),context,{filename:file});
   const api=context.ToyCloud,engine=context.ToyEngine;
+  api.createRESTFirestore=()=>firestore;
   async function seed(code,{year='2026-2027',questions=[],years=[year],includeYear=true}={}){
     const id=await api.familyId(code);
     docs.set(id,{state:{schemaVersion:1,kind:'toyshop-family',years,time_zone:'America/Los_Angeles'},updatedAt:Clock.now()});
