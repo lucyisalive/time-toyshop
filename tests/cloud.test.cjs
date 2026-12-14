@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
-const {webcrypto}=require('node:crypto');
+const {webcrypto,createHash}=require('node:crypto');
 const BASE=path.resolve(__dirname,'..');
 const clone=value=>JSON.parse(JSON.stringify(value));
 const NOW='2026-12-14T19:00:00.000Z';
@@ -29,7 +29,7 @@ function fixture(){
       throw new Error('unexpected retry exhaustion');
     }
   };
-  const context=vm.createContext({Date:Clock,Intl,URL,URLSearchParams,TextEncoder,Uint8Array,crypto:webcrypto,
+  const context=vm.createContext({Date:Clock,Intl,URL,URLSearchParams,TextEncoder,Uint8Array,atob,crypto:webcrypto,
     localStorage:{setItem:(key,value)=>saved.set(key,value),getItem:key=>saved.get(key)||null},
     ToyCloudConfig:{projectId:'mock',apiKey:'mock-public'},
     firebase:{apps:[],initializeApp(config,name){const app={name,firestore:()=>firestore};this.apps.push(app);return app;}}
@@ -115,5 +115,38 @@ test('failed shop switch leaves prior connected save and stored code intact',asy
   const f=fixture();await f.seed('FAMILY9',{questions:[question()]});await f.api.connect('FAMILY9');
   await assert.rejects(f.api.connect('WRONGCODE'),/没有找到/);assert.equal(f.saved.get('toyshop_family_code_v1'),'FAMILY9');
   assert.equal((await f.api.request('/api/state')).counts.total,1);
+});
+test('parent retry requires confirmation, preserves phase/history, and never repairs a toy',async()=>{
+  const f=fixture(),q=question();q.status='awaiting_parent';q.phase='weekly';q.repair_count=1;
+  const ids=await f.seed('PARENT',{questions:[q]});await f.api.connect('PARENT');
+  await assert.rejects(f.api.request('/api/parent-ready',{id:q.id}),/家长确认/);
+  assert.equal(f.docs.get(ids.yearId).state.questions[0].status,'awaiting_parent');
+  const result=await f.api.request('/api/parent-ready',{id:q.id,confirmed:true});
+  assert.equal(result.question.status,'broken');assert.equal(result.question.phase,'weekly');assert.equal(result.question.repair_count,1);
+  const state=f.docs.get(ids.yearId).state;assert.equal(state.events.at(-1).kind,'parent_ready');assert.equal(state.attempts.length,0);
+  const events=state.events.length;await f.api.request('/api/parent-ready',{id:q.id,confirmed:true});
+  assert.equal(f.docs.get(ids.yearId).state.events.length,events);
+});
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aGz8AAAAASUVORK5CYII=';
+function picture(){return {id:createHash('sha256').update(Buffer.from(png,'base64')).digest('hex'),mime:'image/png',width:1,height:1,alt:'原题示意图'};}
+function pictureDoc(meta,base64=png){return {state:{schemaVersion:1,kind:'toyshop-image',sha256:meta.id,mime:meta.mime,width:meta.width,height:meta.height,base64},updatedAt:Clock.now()};}
+test('private figures load by family namespace, cache successful reads, and never enter public year data',async()=>{
+  const f=fixture(),meta=picture(),q=question();q.figures=[meta];
+  const ids=await f.seed('PICTURE',{questions:[q]});f.docs.set(ids.id+'-img-'+meta.id,pictureDoc(meta));await f.api.connect('PICTURE');
+  const state=await f.api.request('/api/state');assert.equal(state.questions[0].figures[0].id,meta.id);assert.equal(state.questions[0].figures[0].base64,undefined);
+  const first=await f.api.loadFigures(state.questions[0]);assert.equal(first[0].src,'data:image/png;base64,'+png);
+  const reads=f.stats.reads;await f.api.loadFigures(state.questions[0]);assert.equal(f.stats.reads,reads);assert.equal(f.stats.writes,0);
+  await f.seed('OTHERPICTURE',{questions:[q]});await f.api.connect('OTHERPICTURE');
+  await assert.rejects(f.api.loadFigures(q),/暂未载入/);
+});
+test('missing, corrupted or offline pictures fail explicitly and a later retry can succeed',async()=>{
+  const f=fixture(),meta=picture(),q=question();q.figures=[meta];
+  const ids=await f.seed('BADPICTURE',{questions:[q]});await f.api.connect('BADPICTURE');
+  await assert.rejects(f.api.loadFigures(q),/暂未载入/);
+  f.docs.set(ids.id+'-img-'+meta.id,pictureDoc(meta,Buffer.from('not the original image').toString('base64')));
+  await assert.rejects(f.api.loadFigures(q),/没有读完整/);
+  f.docs.set(ids.id+'-img-'+meta.id,pictureDoc(meta));f.stats.offline=true;
+  await assert.rejects(f.api.loadFigures(q),/unavailable/);f.stats.offline=false;
+  assert.equal((await f.api.loadFigures(q))[0].src,'data:image/png;base64,'+png);
 });
 (async()=>{for(const [name,fn]of cases){await fn();process.stdout.write('PASS '+name+'\n');}process.stdout.write(`${cases.length} cloud tests passed\n`);})().catch(error=>{console.error(error);process.exitCode=1;});

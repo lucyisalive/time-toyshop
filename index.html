@@ -12,12 +12,12 @@
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="icon" type="image/png" href="assets/app-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=1401">
   <script src="cloud-config.js" defer></script>
   <script src="judge.js" defer></script>
-  <script src="engine.js" defer></script>
-  <script src="cloud.js?v=1303" defer></script>
-  <script src="app.js" defer></script>
+  <script src="engine.js?v=1401" defer></script>
+  <script src="cloud.js?v=1401" defer></script>
+  <script src="app.js?v=1401" defer></script>
 </head>
 <body>
   <section id="cloud-gate" class="cloud-gate" aria-labelledby="family-title">
@@ -110,15 +110,42 @@
         <div class="question-topline"><span id="question-tag" class="ink-tag"></span><span id="phase-label" class="phase-label"></span></div>
         <div id="question-photo-wrap" class="question-photo-wrap" hidden><img id="question-photo" alt="这件玩具对应的原题照片"></div>
         <p id="question-prompt" class="question-prompt"></p>
+        <section id="question-figures" class="question-figures" aria-label="原题配图" hidden>
+          <p id="figure-status" class="figure-status" role="status" aria-live="polite"></p>
+          <div id="figure-list" class="figure-list"></div>
+          <button id="figure-retry" class="paper-button" type="button" hidden>重新加载原题图片</button>
+        </section>
         <form id="answer-form" novalidate>
           <div id="answer-fields" class="answer-fields"></div>
           <p class="input-tip" id="input-tip">填好答案，就可以试着修复它。</p>
           <button id="submit-answer" type="submit" class="paper-button primary">交给修理台</button>
         </form>
         <div id="answer-feedback" class="answer-feedback" role="status" aria-live="polite" hidden></div>
+        <div id="parent-retry-area" class="parent-retry-area" hidden>
+          <p>家长讲过后，可以陪孩子重新试一次。</p>
+          <button id="parent-retry" class="paper-button primary" type="button">家长已讲过，重新试一次</button>
+        </div>
         <button id="put-back" type="button" class="paper-button primary" hidden>放回架子上</button>
       </section>
     </div>
+  </dialog>
+
+  <dialog id="parent-confirm-dialog" class="parent-confirm-dialog" aria-labelledby="parent-confirm-title" aria-describedby="parent-confirm-note">
+    <h2 id="parent-confirm-title">请家长确认</h2>
+    <p id="parent-confirm-note">这道题已经讲过，现在让孩子再独立试一次。玩具会继续等待修复，答对后才会上架。</p>
+    <p id="parent-confirm-error" class="parent-confirm-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button id="parent-confirm-cancel" class="paper-button" type="button">暂不重试</button>
+      <button id="parent-confirm-submit" class="paper-button primary" type="button">确认，重新作答</button>
+    </div>
+  </dialog>
+
+  <dialog id="figure-dialog" class="figure-dialog" aria-labelledby="figure-dialog-title">
+    <header class="figure-dialog-header">
+      <h2 id="figure-dialog-title">原题图片</h2>
+      <button id="figure-close" class="paper-button" type="button">关闭图片</button>
+    </header>
+    <div class="figure-view-scroll"><img id="figure-view-image" alt=""></div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

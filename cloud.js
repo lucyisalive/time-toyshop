@@ -3,6 +3,7 @@
 (() => {
   const STORAGE_KEY='toyshop_family_code_v1';
   const MAX_DOCUMENT_BYTES=900000;
+  const figureCache=new Map();
   let database=null,active=null,connectionVersion=0,readyCallback=null,openingCallback=null,connecting=false,pendingFragment=false;
   const $=id=>document.getElementById(id);
   const hasDOM=()=>typeof document!=='undefined';
@@ -194,13 +195,23 @@
     const url=new URL(path,'https://toyshop.invalid');
     const isState=url.pathname==='/api/state' && body===undefined;
     const isAnswer=url.pathname==='/api/answer' && body!==undefined;
-    if(!isState && !isAnswer) throw new Error('家长管理请继续在 Mac 对话中操作。');
+    const isParentReady=url.pathname==='/api/parent-ready' && body!==undefined;
+    if(!isState && !isAnswer && !isParentReady) throw new Error('家长管理请继续在 Mac 对话中操作。');
     if(url.searchParams.has('demo') || (body && body.demo)) throw new Error('这个入口连接的是你家的真实玩具店。');
     if(!active) throw new Error('请先填写家庭共享码，连接你的小店。');
     const connection=active,version=connectionVersion;
     try{
       const result=await yearTransaction(connection,url.searchParams.get('year'),(state,opts)=>{
         if(isState) return {result:ToyEngine.getState(state,opts)};
+        if(isParentReady){
+          if(!body || typeof body.id!=='string' || body.confirmed!==true) throw new Error('请由家长确认已经讲过，再开放这道题。');
+          if(state.school_year!==opts.currentYear) throw new Error('往年的玩具记录只供查看。');
+          const before=state.questions.find(q=>q.id===body.id);
+          const waiting=before && before.status==='awaiting_parent';
+          ToyEngine.parentReady(state,body.id,{now:opts.now,timeZone:opts.timeZone});
+          const question=state.questions.find(q=>q.id===body.id);
+          return {result:{ok:true,question:ToyEngine.publicQuestion(question)},changed:!!waiting};
+        }
         if(!body || typeof body.id!=='string' || !body.answers || typeof body.answers!=='object' || Array.isArray(body.answers)) throw new Error('这个答案暂时没有读清楚，请重新填写。');
         if(state.school_year!==opts.currentYear) throw new Error('往年的玩具记录只供查看。');
         const result=ToyEngine.answer(state,body.id,body.answers,{now:opts.now,timeZone:opts.timeZone});
@@ -210,6 +221,45 @@
       status(true);
       return result;
     }catch(error){status(false);throw networkError(error);}
+  }
+  async function loadFigures(question) {
+    if(!active) throw new Error('请先连接你的小店，再打开原题图片。');
+    const connection=active,version=connectionVersion;
+    const figures=question && question.figures;
+    if(figures===undefined) return [];
+    if(!Array.isArray(figures)||figures.length>8) throw new Error('原题图片记录暂时无法读取。');
+    const result=await Promise.all(figures.map(async meta=>{
+      if(!meta || !/^[a-f0-9]{64}$/.test(meta.id) || !['image/jpeg','image/png'].includes(meta.mime) ||
+         !Number.isInteger(meta.width)||meta.width<1||meta.width>4000 || !Number.isInteger(meta.height)||meta.height<1||meta.height>4000 ||
+         typeof meta.alt!=='string'||!meta.alt.trim()||meta.alt.length>300) throw new Error('原题图片记录暂时无法读取。');
+      const key=connection.id+':'+meta.id;
+      let pending=figureCache.get(key);
+      if(!pending){
+        pending=(async()=>{
+          const reference=db().collection('families').doc(connection.id+'-img-'+meta.id);
+          const snapshot=await db().runTransaction(transaction=>transaction.get(reference));
+          if(!snapshot.exists) throw new Error('原题图片暂未载入，请重试或让家长在 Mac 对话中告诉我。');
+          const data=snapshot.data(),state=data && data.state;
+          if(!state||state.schemaVersion!==1||state.kind!=='toyshop-image'||state.sha256!==meta.id||state.mime!==meta.mime ||
+             state.width!==meta.width||state.height!==meta.height||typeof state.base64!=='string'||state.base64.length>615000||
+             !/^[A-Za-z0-9+/]+={0,2}$/.test(state.base64)||state.base64.length%4!==0) throw new Error('原题图片没有读完整，请重新载入。');
+          let bytes;
+          try{bytes=Uint8Array.from(atob(state.base64),c=>c.charCodeAt(0));}catch(_){throw new Error('原题图片没有读完整，请重新载入。');}
+          if(bytes.length<8||bytes.length>450*1024) throw new Error('原题图片大小不正确，请让家长检查。');
+          const digest=await crypto.subtle.digest('SHA-256',bytes);
+          const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+          if(hash!==meta.id) throw new Error('原题图片没有读完整，请重新载入。');
+          return 'data:'+state.mime+';base64,'+state.base64;
+        })();
+        figureCache.set(key,pending);
+        if(figureCache.size>24) figureCache.delete(figureCache.keys().next().value);
+        pending.catch(()=>{if(figureCache.get(key)===pending) figureCache.delete(key);});
+      }
+      const src=await pending;
+      if(version!==connectionVersion) throw new Error('已经切换小店，请重新打开这道题。');
+      return {id:meta.id,mime:meta.mime,width:meta.width,height:meta.height,alt:meta.alt,src};
+    }));
+    return result;
   }
   function showGate(message='') {
     if(!hasDOM()) return;
@@ -254,5 +304,5 @@
     showGate();
     if(code){$('family-code').value=code;enter(code);}
   }
-  globalThis.ToyCloud={normalizeCode,familyId,createRESTFirestore,connect,request,start,openConnection:()=>showGate(),hasConnection:()=>!!active};
+  globalThis.ToyCloud={normalizeCode,familyId,createRESTFirestore,connect,request,loadFigures,start,openConnection:()=>showGate(),hasConnection:()=>!!active};
 })();

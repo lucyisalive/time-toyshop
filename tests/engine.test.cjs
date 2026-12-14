@@ -187,6 +187,64 @@ test('input descriptions preserve field keys and fraction requirements', () => {
   assert.match(fraction.answer_fields[0].placeholder,/千克/);
 });
 
+test('optional figure metadata keeps old saves compatible and exposes only private image references', () => {
+  const original = question();
+  assert.equal(Engine.validateYearDoc(year(original)),true);
+  assert.equal('figures' in Engine.publicQuestion(original),false);
+  const figure = {id:'a'.repeat(64),mime:'image/jpeg',width:1320,height:420,alt:'原题竖式'};
+  const doc = year(question('toy-a',{figures:[figure]}));
+  assert.equal(Engine.validateYearDoc(doc),true);
+  const child = snapshot(doc);
+  assert.deepEqual(child.questions[0].figures,[figure]);
+  child.questions[0].figures[0].alt='changed';
+  assert.equal(doc.questions[0].figures[0].alt,'原题竖式');
+  const privateLocal = question('local',{figures:[{...figure,file:'/private/crop.jpg',
+    path:'/private/worksheet.jpg',base64:'private photo bytes',src:'https://untrusted.example/image'}]});
+  for (const parent of [false,true]) {
+    const projected = Engine.publicQuestion(privateLocal,parent);
+    assert.deepEqual(projected.figures,[figure]);
+    assert.equal(JSON.stringify(projected).includes('/private/'),false);
+    assert.equal(JSON.stringify(projected).includes('private photo bytes'),false);
+    assert.equal(JSON.stringify(projected).includes('untrusted.example'),false);
+  }
+  assert.equal('answer_spec' in Engine.publicQuestion(privateLocal),false);
+});
+
+test('invalid or unsafe figure metadata is rejected before a year document can be mutated', () => {
+  const figure = {id:'b'.repeat(64),mime:'image/png',width:800,height:600,alt:'原题图形'};
+  const invalid = [null,{},'photo.jpg',Array(9).fill(figure),[null],
+    [{...figure,id:'bad/hash'}],[{...figure,id:'B'.repeat(64)}],
+    [{...figure,mime:'image/svg+xml'}],[{...figure,mime:'text/html'}],
+    [{...figure,width:0}],[{...figure,width:4001}],[{...figure,width:10.5}],
+    [{...figure,height:-1}],[{...figure,height:Infinity}],
+    [{...figure,alt:''}],[{...figure,alt:'   '}],[{...figure,alt:'图'.repeat(301)}],
+    [{...figure,base64:'private'}],[{...figure,file:'/private/crop.jpg'}],
+    [{...figure,src:'https://untrusted.example/image'}]
+  ];
+  for (const figures of invalid) {
+    const doc = year(question('toy-a',{figures}));
+    const before = JSON.stringify(doc);
+    assert.throws(() => Engine.answer(doc,'toy-a',{answer:'96'},START),/配图/);
+    assert.equal(JSON.stringify(doc),before);
+    assert.equal(doc.attempts.length,0);
+  }
+});
+
+test('parent release and successful repairs preserve question figures and learning history', () => {
+  const figure = {id:'c'.repeat(64),mime:'image/jpeg',width:1200,height:500,alt:'四个选项的竖式'};
+  const doc = year(question('toy-a',{figures:[figure]}));
+  const wrong = submit(doc,'95');
+  assert.deepEqual(wrong.question.figures,[figure]);
+  Engine.parentReady(doc,'toy-a',START);
+  assert.equal(doc.questions[0].repair_count,0);
+  const repaired = submit(doc,'96');
+  assert.equal(repaired.correct,true);
+  assert.deepEqual(repaired.question.figures,[figure]);
+  assert.deepEqual(doc.questions[0].figures,[figure]);
+  assert.equal(doc.attempts.length,2);
+  assert.deepEqual(doc.events.map(e=>e.kind),['awaiting_parent','parent_ready','repair']);
+});
+
 test('parent statistics use all questions as denominator and become ready at 100', () => {
   const questions = Array.from({length:100},(_,i) => question('q'+i,{tags:i<20?['计算','读题']:i<50?['计算']:[]}));
   const doc = year(...questions);

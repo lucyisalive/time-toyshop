@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Mac intake bridge for the private family cloud save. Standard library only.
 
-The website contains code and artwork. This tool uploads text question definitions
-and progress to Firestore, never photographs or local image paths. Existing cloud
+The website contains code and artwork. This tool uploads text question definitions,
+reviewed question crops and progress to private family Firestore documents, never
+whole source photographs or local image paths. Existing cloud
 progress is authoritative during push, except an explicit answer-spec correction
 reopens that toy as in Store.update(). All cloud writes use compare-and-swap.
 """
@@ -39,11 +40,12 @@ DEFAULT_ZONE = 'America/Los_Angeles'
 MAX_DOC_BYTES = 900 * 1024
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 MAX_RETRIES = 6
+MAX_FIGURE_BYTES = 450 * 1024
 TOOL_DIR = Path(__file__).resolve().parent
 LEARNING = ('status', 'phase', 'first_repaired_at', 'second_repaired_at',
             'rebreak_at', 'repair_count', 'last_feedback', 'updated_at')
 DEFINITIONS = ('question_no', 'prompt', 'answer_spec', 'tags', 'toy_id', 'toy_name',
-               'image_parent_only')
+               'image_parent_only', 'figures')
 
 
 class CloudError(Exception):
@@ -280,7 +282,8 @@ def json_column(value, description):
 
 def strip_images(value):
     if isinstance(value, dict):
-        return {k: strip_images(v) for k, v in value.items() if k not in ('image_file', 'image_url')}
+        return {k: strip_images(v) for k, v in value.items()
+                if k not in ('image_file', 'image_url', 'figure_files', 'file', 'path', 'base64', 'src')}
     if isinstance(value, list):
         return [strip_images(v) for v in value]
     return value
@@ -328,6 +331,10 @@ def local_year_doc(records, year, zone=DEFAULT_ZONE):
         q = strip_images(copy.deepcopy(original))
         q['answer_spec'] = json_column(q['answer_spec'], '答案规格')
         q['tags'] = json_column(q['tags'], '标签')
+        # Missing means this is a legacy database: preserve cloud-side figures
+        # during merge instead of treating an older Mac snapshot as deletion.
+        if 'figures' in original:
+            q['figures'] = figure_metadata(original['figures'])
         if not isinstance(q.get('prompt'), str) or not q['prompt'].strip():
             raise CloudError('有一道题只有原照片、还没有题目文字；请先补齐文字再同步到 iPad。')
         doc['questions'].append(q)
@@ -340,12 +347,35 @@ def local_year_doc(records, year, zone=DEFAULT_ZONE):
     for original in records['events']:
         if original['school_year'] == year:
             e = strip_images(copy.deepcopy(original))
-            e['details'] = json_column(e['details'], '事件记录')
+            e['details'] = strip_images(json_column(e['details'], '事件记录'))
             doc['events'].append(e)
     for row in records['review_rounds']:
         if row['school_year'] == year:
             doc['review_round'] = row['round']
     return engine_call('validate', doc, year=year)['doc']
+
+
+def local_figures(value):
+    items = json_column(value, '原题配图')
+    if not isinstance(items, list) or len(items) > 8:
+        raise CloudError('每道题的原题配图应为不超过 8 张的数组。')
+    for item in items:
+        if (not isinstance(item, dict)
+                or not re.fullmatch(r'[a-f0-9]{64}', str(item.get('sha256', '')))
+                or item.get('file') not in (item['sha256'] + '.jpg', item['sha256'] + '.png')
+                or item.get('mime') not in ('image/jpeg', 'image/png')
+                or not isinstance(item.get('alt'), str) or not item['alt'].strip()
+                or len(item['alt']) > 300
+                or not all(type(item.get(k)) is int and 1 <= item[k] <= 4000 for k in ('width', 'height'))):
+            raise CloudError('有一张原题配图记录不完整，请重新裁切录入。')
+        if (item['file'].endswith('.jpg')) != (item['mime'] == 'image/jpeg'):
+            raise CloudError('原题配图格式与记录不符。')
+    return items
+
+
+def figure_metadata(value):
+    return [{'id': item['sha256'], **{k: item[k] for k in ('mime', 'width', 'height', 'alt')}}
+            for item in local_figures(value)]
 
 
 def merge_definitions(remote, local, at=None):
@@ -447,6 +477,41 @@ class Manager:
             return state, None
         self.client.mutate(self.root_id, change)
 
+    def upload_figures(self, records, years):
+        """Publish immutable private image docs before any question references.
+
+        A failed upload leaves the old year document intact. The only accepted
+        source is the local crop directory, never a full original-photo path.
+        """
+        figures = {}
+        directory = (self.data_dir / 'figures').resolve()
+        for question in records['questions']:
+            if question['school_year'] not in years or 'figures' not in question:
+                continue
+            for item in local_figures(question['figures']):
+                path = (directory / item['file']).resolve()
+                if path.parent != directory or not path.is_file() or path.stat().st_size > MAX_FIGURE_BYTES:
+                    raise CloudError('原题配图未找到或超过 450 KB，题目未上传新配图。')
+                raw = path.read_bytes()
+                if hashlib.sha256(raw).hexdigest() != item['sha256']:
+                    raise CloudError('原题配图校验不一致，题目未上传新配图。')
+                if not (raw.startswith(b'\xff\xd8') if item['mime'] == 'image/jpeg'
+                        else raw.startswith(b'\x89PNG\r\n\x1a\n')):
+                    raise CloudError('原题配图不是有效的 JPEG 或 PNG。')
+                figures[item['sha256']] = {'schemaVersion': 1, 'kind': 'toyshop-image',
+                    'sha256': item['sha256'], 'mime': item['mime'],
+                    'base64': base64.b64encode(raw).decode('ascii'),
+                    'width': item['width'], 'height': item['height']}
+        uploaded = 0
+        for digest, state in figures.items():
+            def create_only(old, state=state):
+                if old is not None and old != state:
+                    raise CloudError('云端原题配图校验不一致，未覆盖已有图片。')
+                return (state if old is None else old), old is None
+            _, created = self.client.mutate(self.root_id + '-img-' + digest, create_only)
+            uploaded += int(created)
+        return uploaded
+
     def init(self, site_url=DEFAULT_SITE):
         records = snapshot(self.data_dir)
         # Validate every local document before creating or linking anything.
@@ -459,6 +524,7 @@ class Manager:
                                 'project_id': self.config['projectId'], 'site_url': site_url})
         self.connect()
         self.client.mutate(self.root_id, lambda old: (root_doc() if old is None else validate_root(old), None))
+        uploaded_figures = self.upload_figures(records, docs)
         created = 0
         for year, local in docs.items():
             def create_only(old, local=local, year=year):
@@ -468,7 +534,7 @@ class Manager:
             _, was_created = self.client.mutate(self.year_id(year), create_only)
             created += int(was_created)
             self.add_year(year)
-        return {'ok': True, 'created_years': created, 'local_years': len(docs),
+        return {'ok': True, 'created_years': created, 'local_years': len(docs), 'uploaded_figures': uploaded_figures,
                 'message': '家庭连接已保存在本机私有文件；已有云端学习进度保持原样。'}
 
     def push(self, year=None):
@@ -477,13 +543,14 @@ class Manager:
         records = snapshot(self.data_dir)
         years = [valid_year(year)] if year else local_years(records)
         docs = {y: local_year_doc(records, y) for y in years}
+        uploaded_figures = self.upload_figures(records, years)
         totals = {'added': 0, 'updated': 0, 'answer_corrected': 0}
         for y, local in docs.items():
             _, result = self.client.mutate(self.year_id(y), lambda old: merge_definitions(old, local))
             self.add_year(y)
             for key in totals:
                 totals[key] += result[key]
-        return {'ok': True, 'years': years, **totals}
+        return {'ok': True, 'years': years, 'uploaded_figures': uploaded_figures, **totals}
 
     def status(self):
         self.connect()
@@ -536,8 +603,30 @@ class Manager:
         self.connect()
         root = self.get_root()
         years = {year: self.get_year(year) for year in root.state['years']}
+        figures = {}
+        for document in years.values():
+            for question in document.state['questions']:
+                for meta in question.get('figures', []):
+                    digest = meta['id']
+                    if digest in figures:
+                        continue
+                    picture = self.client.get(self.root_id + '-img-' + digest)
+                    if picture is None:
+                        raise CloudError('云端有一张原题配图未找到，未导出不完整的存档。')
+                    state = picture.state
+                    try:
+                        raw = base64.b64decode(state['base64'], validate=True)
+                    except (KeyError, TypeError, ValueError):
+                        raise CloudError('云端原题配图未通过检查，未导出不完整的存档。') from None
+                    if (state.get('kind') != 'toyshop-image' or state.get('schemaVersion') != 1
+                            or state.get('sha256') != digest or len(raw) > MAX_FIGURE_BYTES
+                            or hashlib.sha256(raw).hexdigest() != digest
+                            or any(state.get(k) != meta.get(k) for k in ('mime', 'width', 'height'))):
+                        raise CloudError('云端原题配图未通过检查，未导出不完整的存档。')
+                    figures[digest] = state
         bundle = {'format': 'toyshop-cloud-export-v1', 'exported_at': now_stamp(),
-                  'root': root.state, 'years': {y: d.state for y, d in years.items()}}
+                  'root': root.state, 'years': {y: d.state for y, d in years.items()},
+                  'figures': figures}
         # Recheck versions so an export does not silently combine changing snapshots.
         self.check_versions(root, years)
         atomic_private_json(out, bundle)

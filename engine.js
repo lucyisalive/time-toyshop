@@ -5,6 +5,7 @@
   const DEFAULT_ZONE = 'America/Los_Angeles';
   const STATES = new Set(['broken', 'repaired', 'awaiting_parent']);
   const PHASES = new Set(['initial', 'weekly', 'settled', 'review']);
+  const FIGURE_KEYS = ['id', 'mime', 'width', 'height', 'alt'];
   const PUBLIC_KEYS = ['id', 'question_no', 'prompt', 'school_year', 'toy_id', 'toy_name',
     'status', 'phase', 'first_repaired_at', 'second_repaired_at', 'rebreak_at',
     'repair_count', 'last_feedback', 'created_at', 'updated_at'];
@@ -71,6 +72,23 @@
     // The identifier only distinguishes audit rows; it is not an access credential.
     return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
   }
+  function figuresOf(q, strict = false) {
+    if (!own(q, 'figures')) return [];
+    if (!Array.isArray(q.figures) || q.figures.length > 8) throw new Error('原题配图记录格式不正确。');
+    return q.figures.map(figure => {
+      if (!object(figure) || typeof figure.id !== 'string' || !/^[a-f0-9]{64}$/.test(figure.id) ||
+          !['image/jpeg', 'image/png'].includes(figure.mime) ||
+          !Number.isInteger(figure.width) || figure.width < 1 || figure.width > 4000 ||
+          !Number.isInteger(figure.height) || figure.height < 1 || figure.height > 4000 ||
+          typeof figure.alt !== 'string' || !figure.alt.trim() || figure.alt.length > 300 ||
+          (strict && Object.keys(figure).some(key => !FIGURE_KEYS.includes(key)))) {
+        throw new Error('原题配图记录格式不正确。');
+      }
+      // Only references to private family image documents belong in child state.
+      // Worksheet paths, embedded image bytes and arbitrary URLs never propagate.
+      return Object.fromEntries(FIGURE_KEYS.map(key => [key, figure[key]]));
+    });
+  }
   function validateYearDoc(doc, expectedYear) {
     if (!object(doc)) throw new Error('玩具店记录格式不正确。');
     if (doc.schemaVersion !== 1) throw new Error('玩具店存档版本不匹配。');
@@ -87,6 +105,7 @@
       ids.add(q.id);
       if (q.school_year && q.school_year !== doc.school_year) throw new Error('题目学年与存档不匹配。');
       specOf(q);
+      figuresOf(q, true);
     }
     return true;
   }
@@ -139,6 +158,7 @@
     const spec = specOf(q), out = {};
     for (const key of PUBLIC_KEYS) if (own(q, key)) out[key] = clone(q[key]);
     // Uploaded worksheets stay on the parent's Mac. Never propagate their paths.
+    if (own(q, 'figures')) out.figures = figuresOf(q);
     out.awaiting_parent = q.status === 'awaiting_parent';
     out.answer_fields = fields(spec);
     out.input_kind = spec.type === 'choice' ? 'choice' : 'fields';

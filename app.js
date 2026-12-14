@@ -5,7 +5,7 @@
   let TOYS = Object.create(null);
   let LEGACY_ALIASES = Object.create(null);
   let catalogReady = false;
-  const app = {year:null,zone:'workbench',state:null,selected:null,busy:false,sound:false,audio:null,polling:false,stateRequest:0};
+  const app = {year:null,zone:'workbench',state:null,selected:null,busy:false,sound:false,audio:null,polling:false,stateRequest:0,selectionVersion:0,figureRequest:0,figuresReady:true,parentQuestionId:null};
   let toastTimer, playTimer, repairSwapTimer, repairEndTimer;
 
   function el(tag, className, text) {
@@ -133,6 +133,11 @@
       const changed=!app.state || JSON.stringify(app.state)!==JSON.stringify(data);
       app.state=data;
       if(changed) renderRoom();
+      if(!app.busy && app.selected && $('toy-dialog').open) {
+        const fresh=data.questions.find(question=>question.id===app.selected.id);
+        if(fresh && (fresh.status!==app.selected.status || fresh.phase!==app.selected.phase || fresh.prompt!==app.selected.prompt || JSON.stringify(fresh.figures || [])!==JSON.stringify(app.selected.figures || []))) openToy(fresh);
+        else if(fresh) app.selected=fresh;
+      }
       $('loading').hidden=true;
     } catch (error) {
       if(requestId!==app.stateRequest || context!==(app.year || '')) return;
@@ -232,8 +237,92 @@
   function setFeedback(text,kind='') {
     const box=$('answer-feedback');box.textContent=text;box.className=`answer-feedback ${kind}`;box.hidden=!text;
   }
+  function updateParentRetry() {
+    const waiting=app.selected && app.selected.status==='awaiting_parent' && !isArchive();
+    $('parent-retry-area').hidden=!waiting;
+    $('parent-retry').disabled=app.busy;
+  }
+  function openParentConfirmation() {
+    if(app.busy || !app.selected || app.selected.status!=='awaiting_parent' || isArchive()) return;
+    app.parentQuestionId=app.selected.id;
+    $('parent-confirm-error').hidden=true;
+    $('parent-confirm-submit').disabled=false;$('parent-confirm-submit').textContent='确认，重新作答';
+    $('parent-confirm-cancel').disabled=false;
+    if(!$('parent-confirm-dialog').open) $('parent-confirm-dialog').showModal();
+  }
+  async function confirmParentReady() {
+    const qid=app.parentQuestionId,version=app.selectionVersion;
+    if(app.busy || !qid || !app.selected || app.selected.id!==qid || app.selected.status!=='awaiting_parent' || isArchive()) return;
+    app.busy=true;updateParentRetry();
+    $('parent-confirm-submit').disabled=true;$('parent-confirm-submit').textContent='正在开放重试…';
+    $('parent-confirm-cancel').disabled=true;$('parent-confirm-error').hidden=true;
+    try {
+      await request('/api/parent-ready',{id:qid,confirmed:true});
+      const data=await request(`/api/state${query()}`);
+      if(version!==app.selectionVersion || !app.selected || app.selected.id!==qid) return;
+      const fresh=Array.isArray(data.questions) && data.questions.find(question=>question.id===qid);
+      if(!fresh || fresh.status==='awaiting_parent') throw new Error('这道题的状态还没有更新，请稍后再试一次。');
+      ++app.stateRequest;app.state=data;renderRoom();
+      $('parent-confirm-dialog').close();
+      openToy(fresh);
+      if(fresh.status!=='repaired') setFeedback('可以重新试一次了，填好答案再交给修理台。');
+    } catch(error) {
+      if(version!==app.selectionVersion) return;
+      $('parent-confirm-error').textContent=error.message || '暂时没有保存好，请检查网络后再试。';
+      $('parent-confirm-error').hidden=false;
+    } finally {
+      app.busy=false;updateParentRetry();
+      $('parent-confirm-submit').disabled=false;$('parent-confirm-submit').textContent='确认，重新作答';
+      $('parent-confirm-cancel').disabled=false;
+    }
+  }
+  function openFigure(picture) {
+    if(!app.selected || !$('toy-dialog').open) return;
+    $('figure-dialog-title').textContent=picture.alt || '原题图片';
+    $('figure-view-image').alt=picture.alt || '原题图片';
+    $('figure-view-image').src=picture.src;
+    if(!$('figure-dialog').open) $('figure-dialog').showModal();
+  }
+  async function loadQuestionFigures(q) {
+    const requestId=++app.figureRequest,version=app.selectionVersion;
+    const figures=Array.isArray(q.figures)?q.figures:[];
+    const hasPictures=figures.length>0 || !!q.image_url;
+    app.figuresReady=!hasPictures;$('submit-answer').disabled=app.busy || !app.figuresReady;
+    $('question-figures').hidden=!hasPictures;$('figure-list').replaceChildren();
+    $('figure-retry').hidden=true;$('figure-status').textContent=hasPictures?'正在取来原题图片…':'';
+    if(!hasPictures) return;
+    const current=()=>requestId===app.figureRequest && version===app.selectionVersion && app.selected && app.selected.id===q.id && $('toy-dialog').open;
+    try {
+      const pictures=figures.length?await window.ToyCloud.loadFigures(q):[{src:q.image_url,alt:'这件玩具对应的原题照片'}];
+      if(!current()) return;
+      if(!Array.isArray(pictures) || pictures.length!==(figures.length || 1)) throw new Error('原题图片还没有读完整。');
+      const cards=await Promise.all(pictures.map(async(picture,index)=>{
+        if(!picture || typeof picture.src!=='string' || (figures.length && !/^data:image\/(?:jpeg|png|webp);base64,/.test(picture.src))) throw new Error('原题图片暂时无法读取。');
+        const alt=picture.alt || `原题图 ${index+1}`;
+        const image=new Image();image.alt=alt;
+        await new Promise((resolve,reject)=>{
+          image.onload=()=>image.naturalWidth>0?resolve():reject(new Error('原题图片暂时无法显示。'));
+          image.onerror=()=>reject(new Error('原题图片暂时无法显示。'));
+          image.src=picture.src;
+        });
+        const button=el('button','question-figure');button.type='button';button.setAttribute('aria-label',`放大${alt}`);
+        button.append(image,el('span','figure-caption',`${alt} · 点图放大`));
+        button.addEventListener('click',()=>{if(current())openFigure({...picture,alt});});
+        return button;
+      }));
+      if(!current()) return;
+      $('figure-list').replaceChildren(...cards);$('figure-status').textContent='原题图';
+      app.figuresReady=true;$('submit-answer').disabled=app.busy;
+    } catch(error) {
+      if(!current()) return;
+      $('figure-list').replaceChildren();$('figure-status').textContent='原题图片暂未载入，请重新加载后再看题。';
+      $('figure-retry').hidden=false;
+    }
+  }
   function openToy(q) {
     clearTimeout(repairSwapTimer);clearTimeout(repairEndTimer);
+    ++app.selectionVersion;
+    if($('figure-dialog').open) $('figure-dialog').close();
     app.selected=q;
     app.busy=false;
     const fixed=q.status==='repaired';
@@ -250,9 +339,7 @@
     $('phase-label').textContent=phaseName(q);
     $('question-prompt').textContent=q.prompt || '';
     $('question-prompt').hidden=!q.prompt;
-    const image=$('question-photo');
-    $('question-photo-wrap').hidden=!q.image_url;
-    if (q.image_url) {image.src=q.image_url;image.onerror=()=>{$('question-photo-wrap').hidden=true;};} else image.removeAttribute('src');
+    $('question-photo-wrap').hidden=true;$('question-photo').removeAttribute('src');
     $('answer-form').reset();makeFields(q);
     $('answer-form').hidden=fixed || q.status==='awaiting_parent' || isArchive();
     $('submit-answer').disabled=false;$('submit-answer').textContent='交给修理台';
@@ -269,10 +356,12 @@
       $('put-back').hidden=false;$('put-back').textContent='放回档案';
     }
     if (!$('toy-dialog').open) $('toy-dialog').showModal();
+    updateParentRetry();loadQuestionFigures(q);
   }
   async function submitAnswer(event) {
     event.preventDefault();
     if (app.busy || !app.selected) return;
+    if(!app.figuresReady){setFeedback('原题图片还没准备好，请先重新加载图片。');return;}
     const answers={};
     for (const [key,value] of new FormData($('answer-form')).entries()) answers[key]=String(value).trim();
     const fields=app.selected.input_kind==='choice'?['answer']:(app.selected.answer_fields && app.selected.answer_fields.length?app.selected.answer_fields:[{key:'answer'}]).map(f=>f.key || 'answer');
@@ -319,7 +408,7 @@
       }
       await loadState({quiet:true});
     } catch(error) { setFeedback(error.message); }
-    finally {app.busy=false;$('submit-answer').disabled=false;$('submit-answer').textContent='交给修理台';}
+    finally {app.busy=false;$('submit-answer').disabled=!app.figuresReady;$('submit-answer').textContent='交给修理台';updateParentRetry();}
   }
   function closeToy() {
     if (app.busy) return;
@@ -365,6 +454,13 @@
   $('put-back').addEventListener('click',closeToy);
   $('play-toy').addEventListener('click',playToy);
   $('answer-form').addEventListener('submit',submitAnswer);
+  $('parent-retry').addEventListener('click',openParentConfirmation);
+  $('parent-confirm-submit').addEventListener('click',confirmParentReady);
+  $('parent-confirm-cancel').addEventListener('click',()=>{if(!app.busy)$('parent-confirm-dialog').close();});
+  $('parent-confirm-dialog').addEventListener('cancel',event=>{if(app.busy)event.preventDefault();});
+  $('figure-retry').addEventListener('click',()=>{if(app.selected)loadQuestionFigures(app.selected);});
+  $('figure-close').addEventListener('click',()=>$('figure-dialog').close());
+  $('figure-dialog').addEventListener('close',()=>$('figure-view-image').removeAttribute('src'));
   $('sound-toggle').addEventListener('click',()=>{
     app.sound=!app.sound;
     $('sound-toggle').setAttribute('aria-pressed',String(app.sound));
@@ -376,12 +472,15 @@
     $(id).addEventListener('click',(event)=>{if(event.target===$(id)){const r=$(id).getBoundingClientRect();if(event.clientX<r.left || event.clientX>r.right || event.clientY<r.top || event.clientY>r.bottom){closeToy();}}});
   }
   $('toy-dialog').addEventListener('cancel',(event)=>{if(app.busy) event.preventDefault();});
-  $('toy-dialog').addEventListener('close',()=>{$('toy-stage').classList.remove('playing','is-repairing');clearTimeout(playTimer);clearTimeout(repairSwapTimer);clearTimeout(repairEndTimer);});
+  $('toy-dialog').addEventListener('close',()=>{++app.figureRequest;++app.selectionVersion;if($('figure-dialog').open)$('figure-dialog').close();if($('parent-confirm-dialog').open)$('parent-confirm-dialog').close();$('toy-stage').classList.remove('playing','is-repairing');clearTimeout(playTimer);clearTimeout(repairSwapTimer);clearTimeout(repairEndTimer);});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden && !$('shop').hidden && !document.querySelector('dialog[open]')) loadState({quiet:true});});
   setInterval(()=>{if(!document.hidden && !$('shop').hidden && !app.busy && !document.querySelector('dialog[open]')) loadState({quiet:true});},15000);
   window.ToyCloud.start({
     onOpening:()=>{
       ++app.stateRequest;
+      ++app.figureRequest;++app.selectionVersion;
+      if($('figure-dialog').open) $('figure-dialog').close();
+      if($('parent-confirm-dialog').open) $('parent-confirm-dialog').close();
       if($('toy-dialog').open) $('toy-dialog').close();
       app.selected=null;
     },
