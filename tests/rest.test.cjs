@@ -26,7 +26,8 @@ function server(){
       if(state.beforeCommit){const callback=state.beforeCommit;state.beforeCommit=null;callback();}
       if(state.forceConflict)return response(409,{error:{status:'ABORTED'}});
       for(const write of request.writes){
-        const name=write.verify||(write.update&&write.update.name);assert.ok(name,'every mutation has a target');
+        assert.ok(Object.keys(write).every(key=>['update','currentDocument'].includes(key)),'mock accepts only documented REST write fields');
+        const name=write.update&&write.update.name;assert.ok(name,'every mutation is a documented update');
         const id=name.split('/documents/')[1],saved=docs.get(id),condition=write.currentDocument;
         assert.ok(condition,'every mutation has an optimistic precondition');
         if((condition.exists===false && saved)||(condition.updateTime && (!saved||saved.updateTime!==condition.updateTime)))return response(412,{error:{status:'FAILED_PRECONDITION'}});
@@ -64,7 +65,7 @@ test('REST creation writes two documents atomically with exists:false guards',as
   assert.equal(s.commits.length,1);assert.equal(s.commits[0].writes.length,2);
   assert.ok(s.commits[0].writes.every(write=>write.currentDocument.exists===false));assert.equal(s.docs.size,2);
 });
-test('REST repair verifies unchanged root and preserves a simultaneous Mac insert after retry',async()=>{
+test('REST repair conditionally reapplies unchanged root and preserves a simultaneous Mac insert after retry',async()=>{
   const s=server(),{api,engine}=fixture(s.fetcher),id=await api.familyId('TEST-FAMILY');
   s.put('families/'+id,{state:{schemaVersion:1,kind:'toyshop-family',years:['2026-2027'],time_zone:'America/Los_Angeles'},updatedAt:Clock.now()});
   const q={id:'q1',school_year:'2026-2027',toy_id:'napwhale',prompt:'1+1=?',answer_spec:{type:'number',expected:'2'},status:'broken',phase:'initial',repair_count:0};
@@ -73,10 +74,10 @@ test('REST repair verifies unchanged root and preserves a simultaneous Mac inser
   s.state.beforeCommit=()=>{const latest=s.data(yearId);latest.state.questions.push({...clone(q),id:'mac-new'});s.put(yearId,latest);};
   const result=await api.request('/api/answer',{id:'q1',answers:{answer:'2'}});
   assert.equal(result.correct,true);assert.equal(s.commits.length,2);
-  assert.ok(s.commits.every(commit=>commit.writes.some(write=>write.verify&&write.verify.endsWith('/'+id)&&write.currentDocument.updateTime)));
+  assert.ok(s.commits.every(commit=>commit.writes.some(write=>write.update.name.endsWith('/'+id)&&write.currentDocument.updateTime)));
   const saved=s.data(yearId).state;assert.equal(saved.questions.length,2);assert.equal(saved.questions[0].status,'repaired');assert.equal(saved.questions[1].id,'mac-new');assert.equal(saved.attempts.length,1);
 });
-test('REST root verification conflict recomputes without committing a stale year decision',async()=>{
+test('REST root guard conflict recomputes without committing a stale year decision',async()=>{
   const s=server(),{api}=fixture(s.fetcher),db=api.createRESTFirestore({projectId:'mock-project'});
   s.put('families/root',{version:1});s.put('families/year',{seen:0});let runs=0;
   s.state.beforeCommit=()=>s.put('families/root',{version:2});

@@ -104,9 +104,13 @@
           if(!writes.size) return result;
           const mutations=[];
           for(const [name,{reference,value}] of writes) mutations.push({update:{name:reference.name,fields:encode(value).mapValue.fields},currentDocument:precondition(reads.get(name).snapshot)});
-          // Verify every read, including the family root, so a concurrent edit
-          // cannot change the decision behind a write to another document.
-          for(const [name,{reference,snapshot}] of reads) if(!writes.has(name)) mutations.push({verify:reference.name,currentDocument:precondition(snapshot)});
+          // Public REST writes have no verify operation. Reapply the exact
+          // original value with its updateTime guard to validate unchanged
+          // dependencies, including the family root, in the same atomic commit.
+          for(const [name,{reference,snapshot}] of reads) if(!writes.has(name)) {
+            if(!snapshot.exists) throw new Error('还有一份小店记录暂时没有读到，请稍后重试。');
+            mutations.push({update:{name:reference.name,fields:encode(snapshot.data()).mapValue.fields},currentDocument:precondition(snapshot)});
+          }
           try {
             await http(endpoint+':commit'+apiQuery,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({writes:mutations})});
             return result;
