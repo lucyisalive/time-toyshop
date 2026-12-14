@@ -76,6 +76,21 @@ def new_code():
     return '-'.join(value[n:n + 4] for n in range(0, 16, 4))
 
 
+def new_simple_code():
+    """Ten plain digits for manual iPad entry; no separators or leading zero."""
+    runs = {sequence[n:n + 5] for sequence in
+            ('01234567890123456789', '98765432109876543210') for n in range(10)}
+    for _ in range(100):
+        value = str(1_000_000_000 + secrets.randbelow(9_000_000_000))
+        if (len(set(value)) < 4 or re.search(r'(.)\1{3}', value)
+                or any(run in value for run in runs)
+                or any(all(value[n] == value[n % size] for n in range(len(value)))
+                       for size in range(1, 6))):
+            continue
+        return value
+    raise CloudError('暂时未能生成合适的数字共享码，请重试。')
+
+
 def family_id(code, namespace='toyshop-v1'):
     digest = hashlib.sha256((namespace + ':' + normalize_code(code)).encode('utf-8')).hexdigest()
     return namespace + '-' + digest
@@ -446,12 +461,55 @@ class Manager:
     def connect(self):
         try:
             self.link = json.loads(self.link_path.read_text(encoding='utf-8'))
+            if not isinstance(self.link, dict):
+                raise ValueError()
             if self.link.get('project_id') != self.config['projectId']:
                 raise CloudError('本机家庭连接与发布配置不属于同一个云项目。')
-            self.root_id = family_id(self.link['family_code'], self.config['namespace'])
+            code_id = family_id(self.link['family_code'], self.config['namespace'])
+            self.root_id = self.link.get('family_doc_id', code_id)
+            if (not isinstance(self.root_id, str)
+                    or not re.fullmatch(re.escape(self.config['namespace']) + r'-[a-f0-9]{64}', self.root_id)):
+                raise CloudError('本机家庭云档编号不正确，已停止操作。')
             os.chmod(self.link_path, 0o600)
         except (OSError, ValueError, KeyError, TypeError):
             raise CloudError('请先建立这台 Mac 的家庭云连接。') from None
+
+    def simplify_code(self):
+        """Add a short-code alias without copying or modifying any learning data.
+
+        The alias is created with an exists:false precondition and read back
+        before the local connection changes. Existing devices may keep using the
+        original code. A lost network response leaves the local file unchanged.
+        """
+        self.connect()
+        self.get_root()
+        original = self.link_path.read_bytes()
+        if json.loads(original) != self.link:
+            raise CloudError('家庭连接在操作期间发生变化，请重试。')
+        canonical = self.root_id
+        alias = {'schemaVersion': 1, 'kind': 'toyshop-family-alias', 'target_id': canonical}
+        for _ in range(12):
+            code = new_simple_code()
+            alias_id = family_id(code, self.config['namespace'])
+            if alias_id == canonical or self.client.get(alias_id) is not None:
+                continue
+            try:
+                self.client.write(alias_id, alias, None)
+            except CloudConflict:
+                # Another family may have claimed the candidate since the GET.
+                # Pick another code; never update the existing document.
+                continue
+            confirmed = self.client.get(alias_id)
+            if confirmed is None or confirmed.state != alias:
+                raise CloudError('新的数字共享码尚未确认成功，本机连接保持原样。')
+            if self.link_path.read_bytes() != original:
+                raise CloudError('家庭连接在操作期间发生变化，本机连接未替换；请重试。')
+            linked = {**self.link, 'family_code': code, 'family_doc_id': canonical}
+            atomic_private_json(self.link_path, linked)
+            self.link = linked
+            self.root_id = canonical
+            return {'ok': True, 'code_length': len(code), 'canonical_preserved': True}
+        raise CloudError('暂时未找到可用的数字共享码，本机连接保持原样，请重试。')
 
     def year_id(self, year):
         return self.root_id + '-' + valid_year(year)
@@ -768,6 +826,7 @@ def parser():
         s = sub.add_parser(name, help=help_text)
         s.add_argument('--year')
     sub.add_parser('status', help='只显示学年和学习数量')
+    sub.add_parser('simplify-code', help='换为十位纯数字共享码，保留同一家小店及全部进度')
     ready = sub.add_parser('parent-ready', help='家长已讲过，允许再次修复这一题')
     ready.add_argument('id')
     ready.add_argument('--year')
@@ -798,6 +857,8 @@ def main(argv=None):
             result = getattr(manager, args.command)(args.year)
         elif args.command == 'status':
             result = manager.status()
+        elif args.command == 'simplify-code':
+            result = manager.simplify_code()
         elif args.command == 'parent-ready':
             result = manager.parent_operation('parent-ready', args.year, args.id)
         elif args.command == 'review':

@@ -183,7 +183,26 @@
     });
   }
   async function connect(code) {
-    const normalized=normalizeCode(code),id=await familyId(normalized);
+    const normalized=normalizeCode(code),codeId=await familyId(normalized);
+    const firestore=db();
+    // A simpler shared code names the original shop; learning records and
+    // picture documents continue to use that shop's existing document ID.
+    const id=await firestore.runTransaction(async transaction=>{
+      const snapshot=await transaction.get(firestore.collection('families').doc(codeId));
+      const value=snapshot.exists && snapshot.data(),state=value && value.state;
+      if(state && state.kind==='toyshop-family-alias'){
+        if(state.schemaVersion!==1 || typeof state.target_id!=='string' ||
+           !/^toyshop-v1-[a-f0-9]{64}$/.test(state.target_id) || state.target_id===codeId) {
+          throw new Error('这间小店的连接码暂时无法读取，请让家长在 Mac 对话中告诉我。');
+        }
+        // Validate exactly one destination. An alias chain or missing shop is
+        // refused before any year document can be created or changed.
+        validRoot(await transaction.get(firestore.collection('families').doc(state.target_id)));
+        return state.target_id;
+      }
+      validRoot(snapshot);
+      return codeId;
+    });
     const candidate={code:normalized,id};
     await yearTransaction(candidate,null,(state,opts)=>({result:ToyEngine.getState(state,opts)}));
     active=candidate;connectionVersion++;

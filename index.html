@@ -12,12 +12,12 @@
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="icon" type="image/png" href="assets/app-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=1402">
+  <link rel="stylesheet" href="style.css?v=1403">
   <script src="cloud-config.js" defer></script>
   <script src="judge.js" defer></script>
-  <script src="engine.js?v=1402" defer></script>
-  <script src="cloud.js?v=1402" defer></script>
-  <script src="app.js?v=1402" defer></script>
+  <script src="engine.js?v=1403" defer></script>
+  <script src="cloud.js?v=1403" defer></script>
+  <script src="app.js?v=1403" defer></script>
 </head>
 <body>
   <section id="cloud-gate" class="cloud-gate" aria-labelledby="family-title">
@@ -27,7 +27,7 @@
       <p class="family-intro">输入家里的共享码，回到你的小店。</p>
       <form id="family-form">
         <label class="answer-label" for="family-code">家庭共享码</label>
-        <input id="family-code" name="family" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="160" placeholder="填写家庭共享码" required>
+        <input id="family-code" name="family" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="160" placeholder="输入10位数字共享码" required>
         <p id="family-error" class="family-error" role="alert" hidden></p>
         <button id="family-submit" type="submit" class="paper-button primary">打开我的小店</button>
         <button id="family-cancel" type="button" class="paper-button" hidden>回到刚才的小店</button>

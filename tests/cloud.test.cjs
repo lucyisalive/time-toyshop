@@ -149,4 +149,42 @@ test('missing, corrupted or offline pictures fail explicitly and a later retry c
   await assert.rejects(f.api.loadFigures(q),/unavailable/);f.stats.offline=false;
   assert.equal((await f.api.loadFigures(q))[0].src,'data:image/png;base64,'+png);
 });
+test('a numeric alias reads, repairs and loads pictures from the original shop without copying it',async()=>{
+  const f=fixture(),meta=picture(),q=question();q.figures=[meta];
+  const original=await f.seed('ORIGINAL-CODE',{questions:[q]}),simple='5728463910';
+  const aliasId=await f.api.familyId(simple);
+  f.docs.set(aliasId,{state:{schemaVersion:1,kind:'toyshop-family-alias',target_id:original.id},updatedAt:Clock.now()});
+  f.docs.set(original.id+'-img-'+meta.id,pictureDoc(meta));
+  const count=f.docs.size,aliasBefore=clone(f.docs.get(aliasId));
+  await f.api.connect(simple);
+  assert.equal(f.saved.get('toyshop_family_code_v1'),simple);
+  const state=await f.api.request('/api/state');assert.equal(state.questions.length,1);
+  assert.equal((await f.api.loadFigures(state.questions[0]))[0].src,'data:image/png;base64,'+png);
+  await f.api.request('/api/answer',{id:q.id,answers:{answer:'2'}});
+  assert.equal(f.docs.get(original.yearId).state.questions[0].status,'repaired');
+  assert.equal(f.docs.get(original.yearId).state.attempts.length,1);
+  assert.equal(f.docs.size,count);assert.equal(f.docs.has(aliasId+'-2026-2027'),false);
+  assert.deepEqual(clone(f.docs.get(aliasId)),aliasBefore);
+  await f.api.connect('ORIGINAL-CODE');
+  assert.equal((await f.api.request('/api/state')).counts.repaired,1);
+});
+test('bad alias destinations and alias chains cannot create or overwrite a shop',async()=>{
+  for(const failure of ['missing','self','chain','bad-id','bad-schema']){
+    const f=fixture(),old=await f.seed('KEEP-CONNECTED',{questions:[question()]});
+    await f.api.connect('KEEP-CONNECTED');
+    const id=await f.api.familyId('1234567890'),target=await f.api.familyId('TARGET');
+    const state={schemaVersion:1,kind:'toyshop-family-alias',target_id:target};
+    if(failure==='self')state.target_id=id;
+    if(failure==='bad-id')state.target_id='../another-shop';
+    if(failure==='bad-schema')state.schemaVersion=2;
+    if(failure==='chain')f.docs.set(target,{state:{schemaVersion:1,kind:'toyshop-family-alias',target_id:old.id}});
+    f.docs.set(id,{state});
+    const before=clone(Array.from(f.docs.entries())),writes=f.stats.writes;
+    await assert.rejects(f.api.connect('1234567890'),/无法读取|没有找到/);
+    assert.deepEqual(clone(Array.from(f.docs.entries())),before);
+    assert.equal(f.stats.writes,writes);
+    assert.equal(f.saved.get('toyshop_family_code_v1'),'KEEPCONNECTED');
+    assert.equal((await f.api.request('/api/state')).counts.total,1);
+  }
+});
 (async()=>{for(const [name,fn]of cases){await fn();process.stdout.write('PASS '+name+'\n');}process.stdout.write(`${cases.length} cloud tests passed\n`);})().catch(error=>{console.error(error);process.exitCode=1;});
