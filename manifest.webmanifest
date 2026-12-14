@@ -1,0 +1,11 @@
+{
+  "name": "时光玩具店 · 数学",
+  "short_name": "时光玩具店",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#291d18",
+  "theme_color": "#2e211c",
+  "icons": [{"src": "assets/app-icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any"}]
+}

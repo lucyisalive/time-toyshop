@@ -1,0 +1,469 @@
+{
+  "version": 2,
+  "legacy_aliases": {
+    "train": "kappa",
+    "bear": "tanuki",
+    "frog": "akabeko",
+    "musicbox": "daruma",
+    "robot": "teabot",
+    "duck": "dove"
+  },
+  "toys": [
+    {
+      "id": "napwhale",
+      "name": "雾蓝午睡鲸",
+      "row": 0,
+      "play": "陪鲸鱼打个盹",
+      "note": "软软的小鲸鱼，慢慢摇进一个好梦。",
+      "animation": "float",
+      "atlas": "/assets/toys-v2/plush-soft-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "rainyduck",
+      "name": "雨衣小鸭",
+      "row": 1,
+      "play": "和小鸭去散步",
+      "note": "雨衣拉好了，小鸭摇摇摆摆地出发。",
+      "animation": "sway",
+      "atlas": "/assets/toys-v2/plush-soft-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 512,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "lopbunny",
+      "name": "棉绒垂耳兔",
+      "row": 2,
+      "play": "摸摸兔兔耳朵",
+      "note": "补好的长耳朵，轻轻晃了晃。",
+      "animation": "hug",
+      "atlas": "/assets/toys-v2/plush-soft-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 1024,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "toastbear",
+      "name": "吐司小熊",
+      "row": 0,
+      "play": "请小熊做早餐",
+      "note": "小围裙系好啦，今天也要慢慢吃早餐。",
+      "animation": "bow",
+      "atlas": "/assets/toys-v2/plush-cozy-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "cloudsheep",
+      "name": "云朵绵羊",
+      "row": 1,
+      "play": "抱抱小云朵",
+      "note": "蓬蓬松松的一小团，轻轻摇一摇。",
+      "animation": "sway",
+      "atlas": "/assets/toys-v2/plush-cozy-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 512,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "pocketotter",
+      "name": "抱果海獭",
+      "row": 2,
+      "play": "看看它的小梨子",
+      "note": "梨子抱稳了，小海獭满足地点点头。",
+      "animation": "nod",
+      "atlas": "/assets/toys-v2/plush-cozy-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 1024,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "mintpup",
+      "name": "点头小狗",
+      "row": 0,
+      "play": "让小狗点点头",
+      "note": "咔哒，小狗抖抖耳朵，向你问好。",
+      "animation": "nod",
+      "atlas": "/assets/toys-v2/mechanic-pets-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "moonrover",
+      "name": "月球蜗牛探测车",
+      "row": 1,
+      "play": "去月球爬两步",
+      "note": "履带慢慢转，小小探险开始啦。",
+      "animation": "roll",
+      "atlas": "/assets/toys-v2/mechanic-pets-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 512,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "bubblewhale",
+      "name": "云朵泡泡鲸",
+      "row": 2,
+      "play": "吹一口泡泡",
+      "note": "小鲸鱼晃晃尾巴，准备吹泡泡。",
+      "animation": "float",
+      "atlas": "/assets/toys-v2/mechanic-pets-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 1024,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "pawcapsule",
+      "name": "猫爪扭蛋机",
+      "row": 0,
+      "play": "轻轻摇摇扭蛋机",
+      "note": "彩色小球，轻轻晃起来。",
+      "animation": "rattle",
+      "atlas": "/assets/toys-v2/mechanic-play-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "squirrelrun",
+      "name": "松鼠滚球工坊",
+      "row": 1,
+      "play": "让小球出发",
+      "note": "小球沿轨道转个弯，经过小松鼠的工坊。",
+      "animation": "sway",
+      "atlas": "/assets/toys-v2/mechanic-play-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 512,
+        "width": 512,
+        "height": 482
+      }
+    },
+    {
+      "id": "mailbot",
+      "name": "胖胖送信机器人",
+      "row": 2,
+      "play": "收一封小信",
+      "note": "机器人鞠个躬，把今天的信送到了。",
+      "animation": "bow",
+      "atlas": "/assets/toys-v2/mechanic-play-story.png",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 994,
+        "width": 512,
+        "height": 542
+      }
+    },
+    {
+      "id": "akabeko",
+      "name": "赤牛摇头玩具",
+      "atlas": "/assets/toys-v2/folk-cn.png",
+      "row": 0,
+      "play": "让它点点头",
+      "note": "轻轻碰一下，红牛的脑袋晃起来了。",
+      "animation": "nod",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "kokeshi",
+      "name": "木芥子娃娃",
+      "atlas": "/assets/toys-v2/folk-cn.png",
+      "row": 1,
+      "play": "让它转个身",
+      "note": "木头小娃娃，慢慢转个身。",
+      "animation": "sway",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 512,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "daruma",
+      "name": "达摩落木塔",
+      "atlas": "/assets/toys-v2/folk-cn.png",
+      "row": 2,
+      "play": "轻轻敲一敲",
+      "note": "咚，木块稳稳叠在一起。",
+      "animation": "stack",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 1024,
+        "width": 512,
+        "height": 512
+      }
+    },
+    {
+      "id": "tanuki",
+      "name": "靛蓝狸猫布偶",
+      "atlas": "/assets/toys-v2/cloth-cn.png",
+      "row": 0,
+      "play": "和狸猫打招呼",
+      "note": "补好的小肚皮，软乎乎地鼓起来了。",
+      "animation": "hug",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 576
+      }
+    },
+    {
+      "id": "koinobori",
+      "name": "手持鲤鱼旗",
+      "atlas": "/assets/toys-v2/cloth-cn.png",
+      "row": 1,
+      "play": "让鲤鱼游一游",
+      "note": "一阵小风，吹起了布鲤鱼的尾巴。",
+      "animation": "float",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 576,
+        "width": 512,
+        "height": 384
+      }
+    },
+    {
+      "id": "pinwheel",
+      "name": "狐面纸风车",
+      "atlas": "/assets/toys-v2/cloth-cn.png",
+      "row": 2,
+      "play": "吹一下风车",
+      "note": "呼——纸叶轻快地转起来。",
+      "animation": "spin",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 960,
+        "width": 512,
+        "height": 576
+      }
+    },
+    {
+      "id": "teabot",
+      "name": "茶罐小机器人",
+      "atlas": "/assets/toys-v2/clockwork-cn.png",
+      "row": 0,
+      "play": "请它鞠个躬",
+      "note": "咔哒，小机器人端稳了茶盘。",
+      "animation": "bow",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 552
+      }
+    },
+    {
+      "id": "kappa",
+      "name": "铁皮河童小船",
+      "atlas": "/assets/toys-v2/clockwork-cn.png",
+      "row": 1,
+      "play": "让小船出发",
+      "note": "拧好发条，小船慢悠悠地出发了。",
+      "animation": "sail",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 552,
+        "width": 512,
+        "height": 434
+      }
+    },
+    {
+      "id": "dove",
+      "name": "编织鸽子拉车",
+      "atlas": "/assets/toys-v2/clockwork-cn.png",
+      "row": 2,
+      "play": "拉它走两步",
+      "note": "木轮咕噜噜，小鸽子摇摇摆摆。",
+      "animation": "roll",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 986,
+        "width": 512,
+        "height": 550
+      }
+    },
+    {
+      "id": "kendama",
+      "name": "朱球剑玉",
+      "atlas": "/assets/toys-v2/handheld-cn.png",
+      "row": 0,
+      "play": "轻轻摆一摆",
+      "note": "红球和木杯，又被一根绳子连起来。",
+      "animation": "swing",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "width": 512,
+        "height": 540
+      }
+    },
+    {
+      "id": "koma",
+      "name": "云水纹木陀螺",
+      "atlas": "/assets/toys-v2/handheld-cn.png",
+      "row": 1,
+      "play": "让陀螺转起来",
+      "note": "转尖站稳了，陀螺轻快地旋转。",
+      "animation": "spin",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 540,
+        "width": 512,
+        "height": 432
+      }
+    },
+    {
+      "id": "drum",
+      "name": "燕子拨浪鼓",
+      "atlas": "/assets/toys-v2/handheld-cn.png",
+      "row": 2,
+      "play": "摇一摇拨浪鼓",
+      "note": "咚咚，两颗小木珠敲响了鼓面。",
+      "animation": "rattle",
+      "canvas": {
+        "width": 1024,
+        "height": 1536
+      },
+      "frame": {
+        "x": 0,
+        "y": 972,
+        "width": 512,
+        "height": 564
+      }
+    }
+  ]
+}

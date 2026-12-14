@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2e211c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="时光玩具店">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="referrer" content="no-referrer">
+  <title>时光玩具店 · 数学</title>
+  <link rel="apple-touch-icon" href="assets/app-icon.png">
+  <link rel="icon" type="image/png" href="assets/app-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <script src="cloud-config.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js" defer></script>
+  <script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js" defer></script>
+  <script src="judge.js" defer></script>
+  <script src="engine.js" defer></script>
+  <script src="cloud.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <section id="cloud-gate" class="cloud-gate" aria-labelledby="family-title">
+    <div class="family-card">
+      <p class="eyebrow">灯已经为你留好了</p>
+      <h1 id="family-title">时光玩具店</h1>
+      <p class="family-intro">输入家里的共享码，回到你的小店。</p>
+      <form id="family-form">
+        <label class="answer-label" for="family-code">家庭共享码</label>
+        <input id="family-code" name="family" type="password" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="160" placeholder="填写家庭共享码" required>
+        <p id="family-error" class="family-error" role="alert" hidden></p>
+        <button id="family-submit" type="submit" class="paper-button primary">打开我的小店</button>
+        <button id="family-cancel" type="button" class="paper-button" hidden>回到刚才的小店</button>
+      </form>
+      <p class="family-note">错题和修复记录会跟着这间小店保存。共享码由家长保管，新设备输入同一个码即可。</p>
+    </div>
+  </section>
+  <main id="shop" class="shop" aria-label="时光玩具店" hidden>
+    <div class="room-backdrop" aria-hidden="true"></div>
+    <div class="room-vignette" aria-hidden="true"></div>
+    <div class="dust dust-one" aria-hidden="true"></div>
+    <div class="dust dust-two" aria-hidden="true"></div>
+    <header class="shop-header">
+      <div class="hanging-sign">
+        <span class="sign-kicker">拾回旧物 · 留住时光</span>
+        <h1>时光玩具店</h1>
+        <p id="school-year">数学玩具店</p>
+      </div>
+      <div class="header-actions">
+        <button id="sound-toggle" class="quiet-button" type="button" aria-pressed="false" aria-label="开启声音"><span aria-hidden="true">♫</span><span id="sound-label">声音关</span></button>
+        <button id="cloud-open" class="quiet-button" type="button"><span class="key-icon" aria-hidden="true"></span><span id="cloud-open-label">连接小店</span></button>
+      </div>
+    </header>
+
+    <div id="archive-banner" class="demo-banner archive-banner" hidden>
+      <span>正在查看往年档案</span><button id="leave-archive" type="button">返回本学年</button>
+    </div>
+
+    <section class="room-content" aria-labelledby="room-title">
+      <div class="room-caption">
+        <p class="eyebrow" id="room-eyebrow">灯已经点亮了</p>
+        <h2 id="room-title">让旧玩具，再动起来。</h2>
+        <p id="room-description">点一件工作台上的玩具，开始今天的修复。</p>
+      </div>
+      <div id="loading" class="loading-state" role="status"><span class="loading-lamp" aria-hidden="true"></span>正在打开店门…</div>
+      <div id="catalog-error" class="empty-store catalog-error" hidden role="alert">
+        <h3>玩具还没有准备好。</h3>
+        <p id="catalog-error-message">请重新试一次，或在 Mac 对话里告诉我。</p>
+        <button id="catalog-retry" class="paper-button primary" type="button">重新准备玩具</button>
+      </div>
+      <div id="empty-store" class="empty-store" hidden>
+        <div class="empty-stamp" aria-hidden="true">修</div>
+        <h3>第一件旧玩具，还在来的路上。</h3>
+        <p>把错题照片和题号发到 Mac 对话里，录入后，它就会出现在这里。</p>
+        <span class="empty-footnote">新错题送到后，玩具就会出现在这里。</span>
+      </div>
+      <div id="toy-room" class="toy-room" hidden>
+        <div class="zone-heading"><span id="zone-caption">待修复的玩具</span><span id="zone-count"></span></div>
+        <div id="toy-grid" class="toy-grid workbench-grid" aria-live="polite"></div>
+        <div id="empty-zone" class="empty-zone" hidden></div>
+        <div class="wooden-edge" aria-hidden="true"><span></span></div>
+      </div>
+    </section>
+
+    <footer class="shop-footer">
+      <div class="small-plaque" id="shop-message">每一件旧玩具，都有重新发亮的一天。</div>
+      <nav class="zone-switch" aria-label="店内区域">
+        <button id="workbench-tab" type="button" class="zone-button active" aria-pressed="true"><span class="bench-icon" aria-hidden="true"></span>工作台 <span id="workbench-count" class="zone-number">0</span></button>
+        <button id="shelf-tab" type="button" class="zone-button" aria-pressed="false"><span class="shelf-icon" aria-hidden="true"></span>陈列架 <span id="shelf-count" class="zone-number">0</span></button>
+      </nav>
+      <span id="cloud-save-label" class="local-label"><span aria-hidden="true"></span>已连家庭云存档</span>
+    </footer>
+  </main>
+
+  <dialog id="toy-dialog" class="toy-dialog" aria-labelledby="toy-dialog-title">
+    <button id="toy-close" class="dialog-close" type="button" aria-label="关闭玩具">×</button>
+    <div class="toy-dialog-layout">
+      <section class="toy-display" aria-label="玩具展示">
+        <p id="toy-stage-label" class="eyebrow">工作台</p>
+        <div id="toy-stage" class="toy-stage">
+          <div class="stage-halo" aria-hidden="true"></div>
+          <div id="dialog-sprite" class="toy-sprite dialog-sprite" aria-hidden="true"></div>
+          <div class="repair-sparkles" aria-hidden="true"><i>✦</i><i>✧</i><i>✦</i><i>✧</i><i>✦</i><i>✧</i></div>
+        </div>
+        <h2 id="toy-dialog-title"></h2>
+        <p id="toy-stage-note" class="toy-stage-note"></p>
+        <button id="play-toy" type="button" class="paper-button" hidden>玩一会儿</button>
+      </section>
+      <section id="question-panel" class="question-panel" aria-label="对应题目">
+        <div class="question-topline"><span id="question-tag" class="ink-tag"></span><span id="phase-label" class="phase-label"></span></div>
+        <div id="question-photo-wrap" class="question-photo-wrap" hidden><img id="question-photo" alt="这件玩具对应的原题照片"></div>
+        <p id="question-prompt" class="question-prompt"></p>
+        <form id="answer-form" novalidate>
+          <div id="answer-fields" class="answer-fields"></div>
+          <p class="input-tip" id="input-tip">填好答案，就可以试着修复它。</p>
+          <button id="submit-answer" type="submit" class="paper-button primary">交给修理台</button>
+        </form>
+        <div id="answer-feedback" class="answer-feedback" role="status" aria-live="polite" hidden></div>
+        <button id="put-back" type="button" class="paper-button primary" hidden>放回架子上</button>
+      </section>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
