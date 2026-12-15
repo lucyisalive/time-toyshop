@@ -12,12 +12,12 @@
   <link rel="apple-touch-icon" href="assets/app-icon.png">
   <link rel="icon" type="image/png" href="assets/app-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="stylesheet" href="style.css?v=1403">
+  <link rel="stylesheet" href="style.css?v=1404">
   <script src="cloud-config.js" defer></script>
   <script src="judge.js" defer></script>
-  <script src="engine.js?v=1403" defer></script>
-  <script src="cloud.js?v=1403" defer></script>
-  <script src="app.js?v=1403" defer></script>
+  <script src="engine.js?v=1404" defer></script>
+  <script src="cloud.js?v=1404" defer></script>
+  <script src="app.js?v=1404" defer></script>
 </head>
 <body>
   <section id="cloud-gate" class="cloud-gate" aria-labelledby="family-title">
@@ -31,6 +31,7 @@
         <p id="family-error" class="family-error" role="alert" hidden></p>
         <button id="family-submit" type="submit" class="paper-button primary">打开我的小店</button>
         <button id="family-cancel" type="button" class="paper-button" hidden>回到刚才的小店</button>
+        <button id="family-reopen" type="button" class="family-reopen">重新打开最新版</button>
       </form>
       <p class="family-note">错题和修复记录会跟着这间小店保存。共享码由家长保管，新设备输入同一个码即可。</p>
     </div>
@@ -148,6 +149,10 @@
     <div class="figure-view-scroll"><img id="figure-view-image" alt=""></div>
   </dialog>
 
+  <aside id="update-banner" class="update-banner" role="status" aria-live="polite" hidden>
+    <p>小店有更新，准备好后可以重新打开。</p>
+    <button id="update-reopen" class="paper-button" type="button">重新打开小店</button>
+  </aside>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

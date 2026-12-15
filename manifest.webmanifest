@@ -2,7 +2,7 @@
   "name": "时光玩具店 · 数学",
   "short_name": "时光玩具店",
   "lang": "zh-CN",
-  "start_url": "./",
+  "start_url": "./start.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#291d18",

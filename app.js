@@ -1,11 +1,62 @@
 'use strict';
 
+// Update notices never navigate until a parent or child chooses to reopen.
+function createToyUpdateController({document,location,fetcher,readFamily,isBusy,hasDialog,now=Date.now,random=Math.random,version=1404}) {
+  let availableVersion=version,checking=false,reopening=false;
+  const $=id=>document.getElementById(id);
+  function safe(){return !isBusy() && !hasDialog();}
+  function refreshUI(){
+    const permitted=safe();
+    $('update-banner').hidden=!(availableVersion>version && permitted);
+    $('update-reopen').disabled=!permitted || reopening;
+    $('family-reopen').disabled=!permitted || reopening;
+  }
+  function latestURL(){
+    const current=new URL(location.href),directory=new URL('./',current);
+    const target=new URL('start.html',directory);
+    if(target.origin!==current.origin || target.pathname!==directory.pathname+'start.html') throw new Error('无法重新打开小店。');
+    target.hash=current.hash;
+    const code=String(readFamily() || '').trim();
+    if(code && code.length<=200){const fragment=new URLSearchParams(current.hash.replace(/^#/,''));fragment.set('family',code);target.hash=fragment.toString();}
+    return target.href;
+  }
+  function reopen(){
+    if(!safe() || reopening) return false;
+    const target=latestURL();
+    reopening=true;refreshUI();
+    try{location.replace(target);return true;}
+    catch(_){reopening=false;refreshUI();return false;}
+  }
+  async function check(){
+    if(checking) return;
+    checking=true;
+    const controller=typeof AbortController==='function'?new AbortController():null;
+    const timer=controller?setTimeout(()=>controller.abort(),8000):null;
+    try{
+      const current=new URL(location.href),probe=new URL('version.json',new URL('./',current));
+      if(probe.origin!==current.origin) return;
+      probe.searchParams.set('check',String(now())+'-'+String(random()).slice(2));
+      const response=await fetcher(probe.href,{cache:'no-store',...(controller?{signal:controller.signal}:{})});
+      if(!response.ok) return;
+      const result=await response.json();
+      if(result && Number.isSafeInteger(result.version) && result.version>version) availableVersion=Math.max(availableVersion,result.version);
+    }catch(_){/* An unavailable update check must not interrupt the game. */}
+    finally{if(timer!==null)clearTimeout(timer);checking=false;refreshUI();}
+  }
+  return {check,reopen,refreshUI,latestURL};
+}
+if(typeof module==='object' && module.exports) module.exports={createToyUpdateController};
+
 (() => {
+  if(typeof document==='undefined') return;
   const $ = (id) => document.getElementById(id);
   let TOYS = Object.create(null);
   let LEGACY_ALIASES = Object.create(null);
   let catalogReady = false;
   const app = {year:null,zone:'workbench',state:null,selected:null,busy:false,sound:false,audio:null,polling:false,stateRequest:0,selectionVersion:0,figureRequest:0,figuresReady:true,parentQuestionId:null};
+  const updates=createToyUpdateController({document,location,fetcher:fetch,
+    readFamily:()=>!$('cloud-gate').hidden?$('family-code').value:'',
+    isBusy:()=>app.busy,hasDialog:()=>!!document.querySelector('dialog[open]')});
   let toastTimer, playTimer, repairSwapTimer, repairEndTimer;
 
   function el(tag, className, text) {
@@ -273,7 +324,7 @@
     } finally {
       app.busy=false;updateParentRetry();
       $('parent-confirm-submit').disabled=false;$('parent-confirm-submit').textContent='确认，重新作答';
-      $('parent-confirm-cancel').disabled=false;
+      $('parent-confirm-cancel').disabled=false;updates.refreshUI();
     }
   }
   function openFigure(picture) {
@@ -356,7 +407,7 @@
       $('put-back').hidden=false;$('put-back').textContent='放回档案';
     }
     if (!$('toy-dialog').open) $('toy-dialog').showModal();
-    updateParentRetry();loadQuestionFigures(q);
+    updateParentRetry();loadQuestionFigures(q);updates.refreshUI();
   }
   async function submitAnswer(event) {
     event.preventDefault();
@@ -408,7 +459,7 @@
       }
       await loadState({quiet:true});
     } catch(error) { setFeedback(error.message); }
-    finally {app.busy=false;$('submit-answer').disabled=!app.figuresReady;$('submit-answer').textContent='交给修理台';updateParentRetry();}
+    finally {app.busy=false;$('submit-answer').disabled=!app.figuresReady;$('submit-answer').textContent='交给修理台';updateParentRetry();updates.refreshUI();}
   }
   function closeToy() {
     if (app.busy) return;
@@ -446,6 +497,8 @@
     playTimer=setTimeout(()=>stage.classList.remove('playing'),2500);
   }
   $('workbench-tab').addEventListener('click',()=>setZone('workbench'));
+  $('family-reopen').addEventListener('click',updates.reopen);
+  $('update-reopen').addEventListener('click',updates.reopen);
   $('shelf-tab').addEventListener('click',()=>setZone('shelf'));
   $('catalog-retry').addEventListener('click',prepareShop);
   $('leave-archive').addEventListener('click',()=>{app.year=null;loadState();});
@@ -474,6 +527,11 @@
   $('toy-dialog').addEventListener('cancel',(event)=>{if(app.busy) event.preventDefault();});
   $('toy-dialog').addEventListener('close',()=>{++app.figureRequest;++app.selectionVersion;if($('figure-dialog').open)$('figure-dialog').close();if($('parent-confirm-dialog').open)$('parent-confirm-dialog').close();$('toy-stage').classList.remove('playing','is-repairing');clearTimeout(playTimer);clearTimeout(repairSwapTimer);clearTimeout(repairEndTimer);});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden && !$('shop').hidden && !document.querySelector('dialog[open]')) loadState({quiet:true});});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)updates.check();});
+  window.addEventListener('pageshow',()=>updates.check());
+  document.addEventListener('close',()=>updates.refreshUI(),true);
+  setInterval(()=>{if(!document.hidden)updates.check();},60000);
+  updates.refreshUI();updates.check();
   setInterval(()=>{if(!document.hidden && !$('shop').hidden && !app.busy && !document.querySelector('dialog[open]')) loadState({quiet:true});},15000);
   window.ToyCloud.start({
     onOpening:()=>{
