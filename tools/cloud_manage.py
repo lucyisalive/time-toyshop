@@ -35,7 +35,7 @@ from zoneinfo import ZoneInfo
 
 
 DEFAULT_DATA = Path.home() / 'Library/Application Support/时光玩具店/数据'
-DEFAULT_SITE = 'https://lucyisalive.github.io/time-toyshop/'
+DEFAULT_SITE = 'https://lucyisalive.github.io/time-toyshop/start.html'
 DEFAULT_ZONE = 'America/Los_Angeles'
 MAX_DOC_BYTES = 900 * 1024
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
